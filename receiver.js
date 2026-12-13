@@ -40,6 +40,19 @@ let currentContentId = null;
 const IMAGE_NAMESPACE = 'urn:x-cast:com.wizu.images';
 let imagesSenderId = null;
 
+// ==================== JOURNAL RENVOYÉ AU TÉLÉPHONE ====================
+// Événements du lecteur envoyés à WiZU (message LOG), écrits dans son journal de diagnostic : la console du
+// récepteur n'est pas lisible sur une Mi Box
+function journal(niveau, texte) {
+  console.log("[JOURNAL] " + texte);
+  if (!imagesSenderId) return;
+  try {
+    context.sendCustomMessage(IMAGE_NAMESPACE, imagesSenderId, {
+      type: 'LOG', level: niveau, text: String(texte).slice(0, 500)
+    });
+  } catch (e) { /* journal best effort */ }
+}
+
 function sendImageUpdate(data) {
   try {
     context.sendCustomMessage(IMAGE_NAMESPACE, undefined, data);
@@ -877,7 +890,10 @@ async function loadVideoViaCAFQueue(segmentList, startIndex) {
           // ⭐ Clé 2 : Reprendre la lecture immédiatement
         newLoadRequest.autoplay = true; 
           
-        playerManager.load(newLoadRequest);
+        journal("info", "SEEK_RESTART_READY : rechargement à " + seekTime + " s (lecteur à t=" + playerManager.getCurrentTimeSec() + ")");
+        playerManager.load(newLoadRequest)
+          .then(() => journal("info", "rechargement après seek terminé"))
+          .catch((err) => journal("erreur", "rechargement après seek refusé : " + err));
         if (currentSubTrackId != 0){
            startSubsAfterPlay = true;
         }
@@ -1903,6 +1919,34 @@ context.addEventListener(cast.framework.system.EventType.READY, () => {
 
 
 
+
+// ==================== JOURNAL : ÉVÉNEMENTS DU LECTEUR ====================
+playerManager.addEventListener(cast.framework.events.EventType.ERROR, (e) => {
+  let detail = "";
+  try { detail = JSON.stringify(e.error || {}); } catch (x) {}
+  journal("erreur", "CAF ERROR code=" + e.detailedErrorCode + " " + detail);
+});
+playerManager.addEventListener(cast.framework.events.EventType.MEDIA_FINISHED, (e) => {
+  journal("info", "MEDIA_FINISHED raison=" + e.endedReason + " t=" + e.currentMediaTime);
+});
+playerManager.addEventListener(cast.framework.events.EventType.BUFFERING, (e) => {
+  journal("info", "BUFFERING " + e.isBuffering + " t=" + playerManager.getCurrentTimeSec());
+});
+playerManager.addEventListener(cast.framework.events.EventType.PLAYER_LOAD_COMPLETE, () => {
+  let audio = "?";
+  try {
+    const atm = playerManager.getAudioTracksManager();
+    const pistes = atm ? atm.getTracks() : [];
+    const active = atm ? atm.getActiveId() : null;
+    audio = pistes.length + " piste(s), active=" + active;
+  } catch (x) { audio = "illisible (" + x + ")"; }
+  const info = playerManager.getMediaInformation();
+  journal("info", "LOAD_COMPLETE t=" + playerManager.getCurrentTimeSec() + " durée=" + playerManager.getDurationSec()
+      + " audio: " + audio + " url=" + (info ? info.contentId : "?"));
+});
+playerManager.addEventListener(cast.framework.events.EventType.PLAYING, () => {
+  journal("info", "PLAYING t=" + playerManager.getCurrentTimeSec() + " décalage=" + offsetSeekProgressif);
+});
 
 // ==================== START RECEIVER ========================
 context.start();
