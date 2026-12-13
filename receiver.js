@@ -1938,8 +1938,39 @@ playerManager.addEventListener(cast.framework.events.EventType.ERROR, (e) => {
 playerManager.addEventListener(cast.framework.events.EventType.MEDIA_FINISHED, (e) => {
   journal("info", "MEDIA_FINISHED raison=" + e.endedReason + " t=" + e.currentMediaTime);
 });
+// Mise en mémoire tampon prolongée : état de l'élément vidéo relevé (plages reçues, readyState, réseau, erreur)
+// et, si les données reçues commencent après la position du lecteur (trou au début), saut dans la première plage
+let minuterieTampon = null;
+function etatElementVideo() {
+  try {
+    const v = playerManager.getMediaElement ? playerManager.getMediaElement() : document.querySelector("video");
+    if (!v) return { texte: "élément vidéo introuvable", v: null };
+    const plages = [];
+    for (let i = 0; i < v.buffered.length; i++) plages.push(v.buffered.start(i).toFixed(3) + "-" + v.buffered.end(i).toFixed(3));
+    const err = v.error ? (" erreur=" + v.error.code + " " + (v.error.message || "")) : "";
+    return { texte: "t=" + v.currentTime.toFixed(3) + " plages=[" + plages.join(", ") + "] readyState=" + v.readyState
+        + " networkState=" + v.networkState + " pause=" + v.paused + err, v: v };
+  } catch (x) {
+    return { texte: "état illisible (" + x + ")", v: null };
+  }
+}
 playerManager.addEventListener(cast.framework.events.EventType.BUFFERING, (e) => {
   journal("info", "BUFFERING " + e.isBuffering + " t=" + playerManager.getCurrentTimeSec());
+  if (minuterieTampon) { clearTimeout(minuterieTampon); minuterieTampon = null; }
+  if (!e.isBuffering) return;
+  minuterieTampon = setTimeout(() => {
+    minuterieTampon = null;
+    const etat = etatElementVideo();
+    journal("info", "tampon bloqué depuis 3 s : " + etat.texte);
+    const v = etat.v;
+    try {
+      if (v && v.buffered.length > 0 && v.buffered.start(0) > v.currentTime + 0.01) {
+        const cible = v.buffered.start(0) + 0.05;
+        journal("info", "trou au début des données : saut à " + cible.toFixed(3) + " s");
+        playerManager.seek(cible);
+      }
+    } catch (x) { journal("erreur", "saut impossible : " + x); }
+  }, 3000);
 });
 playerManager.addEventListener(cast.framework.events.EventType.PLAYER_LOAD_COMPLETE, () => {
   let audio = "?";
