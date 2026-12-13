@@ -892,13 +892,17 @@ async function loadVideoViaCAFQueue(segmentList, startIndex) {
         newMediaInfo.contentId = newUrl; // ⭐ Le changement est ici
         newLoadRequest.media = newMediaInfo; // Utilise la même URL
           
-          // ⭐ Clé 1 : Positionner le lecteur Cast sur la timeline absolue
-        newLoadRequest.currentTime = seekTime; 
+          // ⭐ Clé 1 : le fichier rechargé commence à l'image clé qui précède seekTime (debutReel, envoyé par le
+        // téléphone) : on démarre dans le fichier à seekTime - debutReel, et l'affichage ajoute debutReel
+        const debutReel = (typeof data.debutReel === "number" && data.debutReel >= 0 && data.debutReel <= seekTime)
+            ? data.debutReel : seekTime;
+        newLoadRequest.currentTime = seekTime - debutReel;
           
           // ⭐ Clé 2 : Reprendre la lecture immédiatement
         newLoadRequest.autoplay = true; 
           
-        journal("info", "SEEK_RESTART_READY : rechargement à " + seekTime + " s (lecteur à t=" + playerManager.getCurrentTimeSec() + ")");
+        journal("info", "SEEK_RESTART_READY : rechargement à " + seekTime + " s, fichier depuis " + debutReel
+            + " s, départ dans le fichier à " + (seekTime - debutReel).toFixed(3) + " s (lecteur à t=" + playerManager.getCurrentTimeSec() + ")");
         playerManager.load(newLoadRequest)
           .then(() => journal("info", "rechargement après seek terminé"))
           .catch((err) => journal("erreur", "rechargement après seek refusé : " + err));
@@ -906,7 +910,7 @@ async function loadVideoViaCAFQueue(segmentList, startIndex) {
            startSubsAfterPlay = true;
         }
         console.log(`[RECEIVER] Reprise du LOAD forcée à ${seekTime}s.`);
-        offsetSeekProgressif = seekTime;
+        offsetSeekProgressif = debutReel;
         //showBottomUi();
         startVideoProgressTimer();
         break;
