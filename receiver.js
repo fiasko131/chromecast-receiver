@@ -53,6 +53,14 @@ function journal(niveau, texte) {
   } catch (e) { /* journal best effort */ }
 }
 
+// Erreurs JavaScript non rattrapées (fichier:ligne) renvoyées au téléphone
+window.addEventListener("error", (e) => {
+  journal("erreur", "JS " + e.message + " (" + e.filename + ":" + e.lineno + ":" + e.colno + ")");
+});
+window.addEventListener("unhandledrejection", (e) => {
+  journal("erreur", "promesse rejetée : " + (e.reason && e.reason.stack ? e.reason.stack : e.reason));
+});
+
 function sendImageUpdate(data) {
   try {
     context.sendCustomMessage(IMAGE_NAMESPACE, undefined, data);
@@ -1173,6 +1181,7 @@ async function loadVideoViaCAFQueue(segmentList, startIndex) {
     }
   } catch (err) {
     console.error("Erreur traitement message image:", err);
+    journal("erreur", "traitement du message impossible : " + (err && err.stack ? err.stack : err));
   }
 });
 
