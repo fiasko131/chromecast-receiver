@@ -159,6 +159,12 @@ const PRELOAD_AHEAD = 2;       // combien d'images précharger
 let displayingManualImage = false;
 let displayingManualVideo = false; // nouveau flag pour video gérée manuellement
 let firstImageShown = false;
+// La miniature est toujours servie à la même adresse (serveur du téléphone, port fixe) : paramètre unique pour que
+// le navigateur du récepteur ne réaffiche pas celle de la vidéo précédente
+function avecAntiCache(url) {
+  if (typeof url !== "string" || url.length === 0) return url;
+  return url + (url.includes("?") ? "&" : "?") + "v=" + Date.now();
+}
 let v = null // video player;
 let currentAbortController = null;  // pour annuler la sonde HTML5 si nécessaire
 let thumbUrl = null; // video thumnnailUrl pour custom
@@ -935,7 +941,7 @@ async function loadVideoViaCAFQueue(segmentList, startIndex) {
           // on charge miniature si existe
           const videoThumbnailSmall = document.getElementById("video-thumbnail-small");
           const videoThumbnail = document.getElementById("video-thumbnail");
-          thumbUrl = data.thumbUrl ?? "assets/placeholder.png";
+          thumbUrl = avecAntiCache(data.thumbUrl) ?? "assets/placeholder.png";
           if (videoThumbnail) videoThumbnail.src = thumbUrl;
           if (videoThumbnailSmall) videoThumbnailSmall.src = thumbUrl;
           // on charge le titre
@@ -968,7 +974,16 @@ async function loadVideoViaCAFQueue(segmentList, startIndex) {
           // ============================================================
           // votre logique existante pour afficher le premier élément
           // ============================================================
-          if (!firstImageShown && imageList.length > 0) {
+          // Vidéo : toujours le chargement complet (URL transcodée, sous-titres), même si un média a déjà été affiché
+          // dans cette session (avant : castLoadVideoCAF sur l'URL d'origine → MKV AC3 refusé, erreur 104, quand la
+          // visionneuse rouverte renvoyait une liste sur une diffusion en cours)
+          const videoAChargerEnEntier = firstImageShown && imageList.length > 0 && isVideoUrl(imageList[currentImageIndex]);
+          if (videoAChargerEnEntier) {
+              journal("info", "LOAD_IMAGE_LIST : nouvelle vidéo sur une diffusion en cours (" + (data.title || "") + ")");
+              try { if (playerManager) playerManager.stop(); } catch (err) { console.warn("Erreur stop via CAF:", err); }
+              offsetSeekProgressif = 0;
+          }
+          if ((!firstImageShown || videoAChargerEnEntier) && imageList.length > 0) {
               let first = imageList[currentImageIndex];
 
               if (isImageUrl(first)) {
@@ -1077,7 +1092,7 @@ async function loadVideoViaCAFQueue(segmentList, startIndex) {
             // on charge miniature si existe
             const videoThumbnailSmall = document.getElementById("video-thumbnail-small");
             const videoThumbnail = document.getElementById("video-thumbnail");
-            thumbUrl = data.thumbUrl ?? "assets/placeholder.png";
+            thumbUrl = avecAntiCache(data.thumbUrl) ?? "assets/placeholder.png";
             if (videoThumbnail) videoThumbnail.src = thumbUrl;
             if (videoThumbnailSmall) videoThumbnailSmall.src = thumbUrl;
             // on charge le titre
