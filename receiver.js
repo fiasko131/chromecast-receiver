@@ -159,6 +159,12 @@ const PRELOAD_AHEAD = 2;       // combien d'images précharger
 let displayingManualImage = false;
 let displayingManualVideo = false; // nouveau flag pour video gérée manuellement
 let firstImageShown = false;
+// Langue d'une piste de sous-titres ; liste des langues plus courte que celle des fichiers : nom de repli
+// (avant : TypeError sur toUpperCase et vidéo non chargée)
+function langueSousTitre(liste, idx) {
+  const info = Array.isArray(liste) ? liste[idx] : null;
+  return (info && typeof info.language === "string" && info.language.length > 0) ? info.language : ("piste " + (idx + 1));
+}
 // La miniature est toujours servie à la même adresse (serveur du téléphone, port fixe) : paramètre unique pour que
 // le navigateur du récepteur ne réaffiche pas celle de la vidéo précédente
 function avecAntiCache(url) {
@@ -639,8 +645,8 @@ context.addCustomMessageListener(IMAGE_NAMESPACE, (event) => {
           track.subtype = cast.framework.messages.TextTrackType.SUBTITLES;
           track.trackContentId = url;          // <- important
           track.trackContentType = "text/vtt"; // <- important
-          track.name = subsInfoList[idx].language.toUpperCase();
-          track.language = subsInfoList[idx].language;
+          track.name = langueSousTitre(subsInfoList, idx).toUpperCase();
+          track.language = langueSousTitre(subsInfoList, idx);
           return track;
         });
         
@@ -876,8 +882,8 @@ async function loadVideoViaCAFQueue(segmentList, startIndex) {
                   track.subtype = cast.framework.messages.TextTrackType.SUBTITLES;
                   track.trackContentId = url;          // <- important
                   track.trackContentType = "text/vtt"; // <- important
-                  track.name = subsInfoList[idx].language.toUpperCase();
-                  track.language = subsInfoList[idx].language;
+                  track.name = langueSousTitre(subsInfoList, idx).toUpperCase();
+                  track.language = langueSousTitre(subsInfoList, idx);
                   return track;
               });
           
