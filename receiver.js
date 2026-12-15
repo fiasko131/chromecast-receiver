@@ -1488,17 +1488,7 @@ imageDisplay.onerror = (e) => {
   imageDisplay.style.background = "#111";  // indication visuelle
 };
 
-// Diagnostic du décalage d'images (session reprise au lecteur audio) : chaque changement de l'image affichée journalisé,
-// avec l'index de la liste et la fonction appelante
 function nomImage(u) { return String(u || "").split("/").pop(); }
-try {
-  new MutationObserver(() => {
-    const src = imageDisplay.getAttribute("src") || "";
-    const pile = (new Error().stack || "").split("\n").slice(2, 5).map(l => l.trim().replace(/^at /, "").replace(/\(?https?:\/\/[^)]*\/receiver\.js:/, "l.")).join(" < ");
-    journal("info", "image affichée : " + nomImage(src) + " (index liste " + (Array.isArray(imageList) ? imageList.indexOf(src) : -1)
-        + ", courant " + currentImageIndex + ") ; " + pile);
-  }).observe(imageDisplay, { attributes: true, attributeFilter: ["src"] });
-} catch (e) { /* diagnostic best effort */ }
 
 // 🎉 Handler de succès UNE SEULE FOIS
 imageDisplay.onload = () => {
