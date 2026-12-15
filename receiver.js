@@ -1254,6 +1254,19 @@ function displayFirstImage(url) {
     document.body.classList.add("playing");
     firstImageShown = true;
     displayingManualImage = true; // flag pour gérer IDLE
+    displayingManualVideo = false;
+
+    // Masquage du lecteur et de l'écran audio, comme displayImage (avant : première image envoyée sur une session
+    // reprise au lecteur audio WiZU restée cachée sous l'écran de la musique ; les suivantes, par displayImage, passaient)
+    isAudioContent = false;
+    const p = document.getElementById("player");
+    if (p) p.style.display = "none";
+    if (audioUI) audioUI.style.display = "none";
+    if (pauseIcon) pauseIcon.style.display = "none";
+    if (audioPauseIcon) audioPauseIcon.style.display = "none";
+    if (bottomUI) bottomUI.classList.remove("show");
+    toggleSpinner(false);
+    journal("info", "première image affichée");
 }
 
 
