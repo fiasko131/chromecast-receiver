@@ -980,8 +980,13 @@ async function loadVideoViaCAFQueue(segmentList, startIndex) {
           const videoAChargerEnEntier = firstImageShown && imageList.length > 0 && isVideoUrl(imageList[currentImageIndex]);
           if (videoAChargerEnEntier) {
               journal("info", "LOAD_IMAGE_LIST : nouvelle vidéo sur une diffusion en cours (" + (data.title || "") + ")");
-              try { if (playerManager) playerManager.stop(); } catch (err) { console.warn("Erreur stop via CAF:", err); }
+              // Pas de playerManager.stop() : le nouveau chargement remplace le média (comme au rechargement après un
+              // seek) ; stop puis load en même temps donnaient LOAD_FAILED (905) et un lecteur qui lève une erreur
+              // à chaque relevé de position (plus de PROGRESS envoyé au téléphone)
+              stopVideoProgressTimer();
               offsetSeekProgressif = 0;
+              currentSubTrackId = 0;
+              seekingInProgress = false;
           }
           if ((!firstImageShown || videoAChargerEnEntier) && imageList.length > 0) {
               let first = imageList[currentImageIndex];
@@ -1761,11 +1766,19 @@ playerManager.addEventListener(
 function startVideoProgressTimer() {
   stopVideoProgressTimer(); // sécurité
   //if (transcoding) return;
+  let erreurSignalee = false;
   videoProgressTimer = setInterval(() => {
     
     if (!playerManager) return;
 
-    let current = playerManager.getCurrentTimeSec();
+    let current;
+    try {
+      current = playerManager.getCurrentTimeSec();
+    } catch (err) {
+      // Une seule trace par minuterie (avant : une erreur non rattrapée tous les 200 ms)
+      if (!erreurSignalee) { erreurSignalee = true; journal("erreur", "position du lecteur illisible : " + err); }
+      return;
+    }
     //if (transcoding) current = current + offsetSeekProgressif;
     // Si l'offset est garanti d'être 0.0 quand le transcodage commence à 0, c'est ok.
     if (transcoding && offsetSeekProgressif > 0) { // Meilleure vérification
@@ -1893,23 +1906,8 @@ playerManager.addEventListener(
       }
     }
 
-function activateSubs() {
-  if (currentSubTrackId != 0){
-    const ttm = playerManager.getTextTracksManager();
-    if (ttm) ttm.setActiveByIds([currentSubTrackId]);
-  }
-   
-}
-
-playerManager.addEventListener(
-  cast.framework.events.EventType.PLAYER_LOAD_COMPLETE,
-  activateSubs
-);
-
-playerManager.addEventListener(
-  cast.framework.events.EventType.TRACKS_CHANGED,
-  activateSubs
-);
+    // activateSubs : écoutes posées une seule fois plus bas (avant : ajoutées à chaque MEDIA_STATUS, elles
+    // s'accumulaient pendant toute la session)
     
 
     console.log("[Video STATE] =>", status);
@@ -1925,6 +1923,19 @@ playerManager.addEventListener(
    
   }
 );
+
+function activateSubs() {
+  if (currentSubTrackId != 0){
+    try {
+      const ttm = playerManager.getTextTracksManager();
+      if (ttm) ttm.setActiveByIds([currentSubTrackId]);
+    } catch (err) {
+      journal("erreur", "sous-titre " + currentSubTrackId + " non activé : " + err);
+    }
+  }
+}
+playerManager.addEventListener(cast.framework.events.EventType.PLAYER_LOAD_COMPLETE, activateSubs);
+playerManager.addEventListener(cast.framework.events.EventType.TRACKS_CHANGED, activateSubs);
 
 // =================== CLICK LISTENER ========================
 document.addEventListener("click", () => {
