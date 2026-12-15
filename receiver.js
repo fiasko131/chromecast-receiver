@@ -1266,7 +1266,7 @@ function displayFirstImage(url) {
     if (audioPauseIcon) audioPauseIcon.style.display = "none";
     if (bottomUI) bottomUI.classList.remove("show");
     toggleSpinner(false);
-    journal("info", "première image affichée");
+    journal("info", "première image affichée : " + nomImage(url) + " (index " + currentImageIndex + ")");
 }
 
 
@@ -1337,6 +1337,7 @@ playerManager.setMessageInterceptor(
     // ============================================================
     if (loadRequest.media?.contentType?.startsWith("image/")) {
       console.log("[RECEIVER] IMAGE interceptée → affichage manuel");
+      journal("info", "LOAD CAF d'une image : " + String(loadRequest.media?.contentId || "").split("/").pop());
       showImage(loadRequest.media?.contentId);
       return null; // block CAF player
     }
@@ -1486,6 +1487,18 @@ imageDisplay.onerror = (e) => {
   imageDisplay.src = "";       // vide pour éviter boucle
   imageDisplay.style.background = "#111";  // indication visuelle
 };
+
+// Diagnostic du décalage d'images (session reprise au lecteur audio) : chaque changement de l'image affichée journalisé,
+// avec l'index de la liste et la fonction appelante
+function nomImage(u) { return String(u || "").split("/").pop(); }
+try {
+  new MutationObserver(() => {
+    const src = imageDisplay.getAttribute("src") || "";
+    const pile = (new Error().stack || "").split("\n").slice(2, 5).map(l => l.trim().replace(/^at /, "").replace(/\(?https?:\/\/[^)]*\/receiver\.js:/, "l.")).join(" < ");
+    journal("info", "image affichée : " + nomImage(src) + " (index liste " + (Array.isArray(imageList) ? imageList.indexOf(src) : -1)
+        + ", courant " + currentImageIndex + ") ; " + pile);
+  }).observe(imageDisplay, { attributes: true, attributeFilter: ["src"] });
+} catch (e) { /* diagnostic best effort */ }
 
 // 🎉 Handler de succès UNE SEULE FOIS
 imageDisplay.onload = () => {
