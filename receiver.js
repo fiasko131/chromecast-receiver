@@ -1012,7 +1012,9 @@ async function loadVideoViaCAFQueue(segmentList, startIndex) {
                   let isSegmentJson = false;
                   let segmentData = null;
 
-                  if (first.includes("progressive.mp4")) transcoding = true;
+                  // Remis à faux pour une vidéo directe (avant : resté vrai après une vidéo transcodée de la même
+                  // session → durée prise dans seekBarDuration, nulle pour un MP4 : plus aucun PROGRESS envoyé)
+                  transcoding = first.includes("progressive.mp4");
                   console.log("[RECEIVER] transcoding "+transcoding);
                   if (data.seekBarDuration != null) {
                         seekBarDuration = data.seekBarDuration/1000;
@@ -1090,9 +1092,10 @@ async function loadVideoViaCAFQueue(segmentList, startIndex) {
           }
 
           if (isVideoUrl(urlToShow)) {
-            if (data.transcodeUrl != null){
+            // Vidéo directe après une vidéo transcodée : drapeau remis à faux (même défaut qu'au chargement complet)
+            transcoding = data.transcodeUrl != null;
+            if (transcoding){
               urlToShow = data.transcodeUrl;
-              transcoding = true;
             }
             offsetSeekProgressif = 0;
             console.log("[RECEIVER] transcoding "+transcoding);
