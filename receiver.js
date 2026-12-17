@@ -70,6 +70,19 @@ function sendImageUpdate(data) {
   }
 }
 
+// Position envoyée au téléphone seulement quand la seconde affichée change, ou toutes les 2 s au plus tard
+// (avant : à chaque tour de minuterie, 5 messages par seconde en CAF, 2 en vidéo manuelle). Le téléphone affiche
+// des secondes ; sa position du récepteur reste « fraîche » (moins de 3 s) même pendant une mise en mémoire tampon
+let dernierProgresEnvoye = { seconde: -1, duree: -1, quand: 0 };
+function progresAEnvoyer(currentMs, durationMs) {
+  const seconde = Math.floor(currentMs / 1000);
+  const maintenant = Date.now();
+  if (seconde === dernierProgresEnvoye.seconde && durationMs === dernierProgresEnvoye.duree
+      && maintenant - dernierProgresEnvoye.quand < 2000) return false;
+  dernierProgresEnvoye = { seconde, duree: durationMs, quand: maintenant };
+  return true;
+}
+
 function startVideoProgressUpdates(videoElement) {
   stopVideoProgressUpdates(); // sécurité
 
@@ -79,7 +92,7 @@ function startVideoProgressUpdates(videoElement) {
     const current = Math.floor(videoElement.currentTime * 1000);
     const duration = Math.floor(videoElement.duration * 1000);
 
-    if (!isNaN(current) && !isNaN(duration) && duration > 0) {
+    if (!isNaN(current) && !isNaN(duration) && duration > 0 && progresAEnvoyer(current, duration)) {
       sendImageUpdate({
         type: "PROGRESS",
         current,
@@ -1825,12 +1838,16 @@ function startVideoProgressTimer() {
     currentTimeElem.textContent = formatTime(current);
     totalTimeElem.textContent = formatTime(duration);
 
-    // Envoi côté Android (en ms)
-    context.sendCustomMessage(IMAGE_NAMESPACE, imagesSenderId, {
-      type: "PROGRESS",
-      current: Math.round(current * 1000),
-      duration: Math.round(duration * 1000)
-    });
+    // Envoi côté Android (en ms), à chaque nouvelle seconde (l'écran du récepteur, lui, suit toutes les 200 ms)
+    const currentMs = Math.round(current * 1000);
+    const durationMs = Math.round(duration * 1000);
+    if (progresAEnvoyer(currentMs, durationMs)) {
+      context.sendCustomMessage(IMAGE_NAMESPACE, imagesSenderId, {
+        type: "PROGRESS",
+        current: currentMs,
+        duration: durationMs
+      });
+    }
 
   }, 200); // 🔥 50 ms = super fluide
 }
